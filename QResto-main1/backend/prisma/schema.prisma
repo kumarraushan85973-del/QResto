@@ -1,0 +1,355 @@
+// SmartServe AI - Prisma Schema (PostgreSQL)
+// Multi-restaurant QR-based ordering & kitchen management platform
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Restaurant {
+  id          Int      @id @default(autoincrement())
+  restaurantId String  @unique @map("restaurant_id") @db.VarChar(32)
+  name        String   @db.VarChar(150)
+  type        String   @default("RESTAURANT") @db.VarChar(32)
+  description String   @default("")
+  address     String   @default("")
+  phone       String   @default("") @db.VarChar(30)
+  ownerId     String?  @map("owner_id") @db.VarChar(32)
+  openingTime String   @default("07:00") @map("opening_time") @db.VarChar(10)
+  closingTime String   @default("23:00") @map("closing_time") @db.VarChar(10)
+  isOpen      Boolean  @default(true) @map("is_open")
+  currency    String   @default("INR") @db.VarChar(10)
+  managerAccessCode String @default("") @map("manager_access_code") @db.VarChar(32)
+  platformActive    Boolean @default(true) @map("platform_active")
+  logoUrl     String   @default("") @map("logo_url")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  users              User[]
+  settings           RestaurantSettings?
+  tables             Table[]
+  rooms              Room[]
+  categories         Category[]
+  dishes             Dish[]
+  inventories        Inventory[]
+  orders             Order[]
+  payments           Payment[]
+  qrCodes            QRCode[]
+  reviews            Review[]
+  assistanceRequests AssistanceRequest[]
+
+  @@index([ownerId], map: "idx_restaurants_owner")
+  @@map("restaurants")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  userId       String   @unique @map("user_id") @db.VarChar(32)
+  loginId      String?  @unique @map("login_id") @db.VarChar(64)
+  name         String   @db.VarChar(120)
+  email        String   @unique @db.VarChar(160)
+  passwordHash String   @map("password_hash")
+  role         String   @db.VarChar(20)
+  restaurantId String?  @map("restaurant_id") @db.VarChar(32)
+  phone        String   @default("") @db.VarChar(30)
+  isDeveloper  Boolean  @default(false) @map("is_developer")
+  isActive       Boolean  @default(true) @map("is_active")
+  approvalStatus String   @default("APPROVED") @map("approval_status") @db.VarChar(20)
+  createdBy      String?  @map("created_by") @db.VarChar(32)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [restaurantId], onDelete: SetNull)
+  orders     Order[]
+  reviews    Review[]
+
+  @@index([restaurantId, role], map: "idx_users_restaurant_role")
+  @@map("users")
+}
+
+model RestaurantSettings {
+  id                Int      @id @default(autoincrement())
+  restaurantId      String   @unique @map("restaurant_id") @db.VarChar(32)
+  razorpayEnabled   Boolean  @default(true) @map("razorpay_enabled")
+  razorpayKeyId     String   @default("") @map("razorpay_key_id") @db.VarChar(120)
+  razorpayKeySecret String   @default("") @map("razorpay_key_secret") @db.VarChar(160)
+  cashEnabled       Boolean  @default(true) @map("cash_enabled")
+  upiId             String   @default("") @map("upi_id") @db.VarChar(120)
+  taxRate           Decimal  @default(5.00) @map("tax_rate") @db.Decimal(5, 2)
+  serviceChargeRate Decimal  @default(0.00) @map("service_charge_rate") @db.Decimal(5, 2)
+  autoAcceptOrders  Boolean  @default(false) @map("auto_accept_orders")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+
+  @@map("restaurant_settings")
+}
+
+model Table {
+  id           Int      @id @default(autoincrement())
+  tableId      String   @unique @map("table_id") @db.VarChar(32)
+  restaurantId String   @map("restaurant_id") @db.VarChar(32)
+  tableNumber  String   @map("table_number") @db.VarChar(32)
+  label        String   @db.VarChar(80)
+  capacity     Int      @default(4)
+  zone         String   @default("Main Dining") @db.VarChar(60)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+
+  @@unique([restaurantId, tableNumber])
+  @@index([restaurantId], map: "idx_tables_restaurant")
+  @@map("tables")
+}
+
+model Room {
+  id           Int      @id @default(autoincrement())
+  roomId       String   @unique @map("room_id") @db.VarChar(32)
+  restaurantId String   @map("restaurant_id") @db.VarChar(32)
+  roomNumber   String   @map("room_number") @db.VarChar(32)
+  label        String   @db.VarChar(80)
+  floor        String   @default("1st Floor") @db.VarChar(30)
+  hostelBlock  String   @default("Block A") @map("hostel_block") @db.VarChar(60)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+
+  @@unique([restaurantId, roomNumber])
+  @@index([restaurantId], map: "idx_rooms_restaurant")
+  @@map("rooms")
+}
+
+model Category {
+  id           Int      @id @default(autoincrement())
+  categoryId   String   @unique @map("category_id") @db.VarChar(32)
+  restaurantId String   @map("restaurant_id") @db.VarChar(32)
+  name         String   @db.VarChar(80)
+  slug         String   @db.VarChar(80)
+  displayOrder Int      @default(0) @map("display_order")
+  icon         String   @default("utensils") @db.VarChar(40)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+  dishes     Dish[]
+
+  @@unique([restaurantId, slug])
+  @@index([restaurantId], map: "idx_categories_restaurant")
+  @@map("categories")
+}
+
+model Dish {
+  // Permanent immutable database ID
+  id              Int      @id @default(autoincrement())
+  // Unique editable dish code (e.g. FOOD101)
+  dishId          String   @unique @map("dish_id") @db.VarChar(32)
+  restaurantId    String   @map("restaurant_id") @db.VarChar(32)
+  categoryId      String   @map("category_id") @db.VarChar(32)
+  name            String   @db.VarChar(150)
+  description     String   @default("")
+  price           Decimal  @db.Decimal(10, 2)
+  prepTimeMinutes Int      @default(15) @map("prep_time_minutes")
+  imageUrl        String   @default("") @map("image_url")
+  availability    String   @default("AVAILABLE") @db.VarChar(20)
+  stockQuantity   Int      @default(50) @map("stock_quantity")
+  isVeg           Boolean  @default(true) @map("is_veg")
+  isSpecial       Boolean  @default(false) @map("is_special")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+  category   Category    @relation(fields: [categoryId], references: [categoryId], onDelete: Restrict)
+  inventory  Inventory?
+  orderItems OrderItem[]
+  reviews    Review[]
+
+  @@index([restaurantId], map: "idx_dishes_restaurant")
+  @@index([categoryId], map: "idx_dishes_category")
+  @@map("dishes")
+}
+
+model Inventory {
+  id                Int      @id @default(autoincrement())
+  inventoryId       String   @unique @map("inventory_id") @db.VarChar(32)
+  restaurantId      String   @map("restaurant_id") @db.VarChar(32)
+  dishDbId          Int      @unique @map("dish_db_id")
+  quantity          Int      @default(50)
+  lowStockThreshold Int      @default(5) @map("low_stock_threshold")
+  unit              String   @default("servings") @db.VarChar(30)
+  lastRestockedAt   DateTime @default(now()) @map("last_restocked_at") @db.Timestamptz()
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+  dish       Dish       @relation(fields: [dishDbId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId], map: "idx_inventory_restaurant")
+  @@map("inventory")
+}
+
+model Order {
+  id                   Int      @id @default(autoincrement())
+  orderId              String   @unique @map("order_id") @db.VarChar(32)
+  restaurantId         String   @map("restaurant_id") @db.VarChar(32)
+  tableOrRoomId        String   @map("table_or_room_id") @db.VarChar(32)
+  locationType         String   @default("TABLE") @map("location_type") @db.VarChar(10)
+  locationLabel        String   @default("") @map("location_label") @db.VarChar(80)
+  customerId           String?  @map("customer_id") @db.VarChar(32)
+  customerName         String   @default("Guest") @map("customer_name") @db.VarChar(120)
+  customerPhone        String   @default("") @map("customer_phone") @db.VarChar(30)
+  notes                String   @default("")
+  subtotal             Decimal  @default(0.00) @db.Decimal(10, 2)
+  taxAmount            Decimal  @default(0.00) @map("tax_amount") @db.Decimal(10, 2)
+  serviceChargeAmount  Decimal  @default(0.00) @map("service_charge_amount") @db.Decimal(10, 2)
+  totalAmount          Decimal  @map("total_amount") @db.Decimal(10, 2)
+  estimatedPrepMinutes Int      @default(15) @map("estimated_prep_minutes")
+  status               String   @default("ORDER_PLACED") @db.VarChar(24)
+  paymentMethod        String   @default("CASH") @map("payment_method") @db.VarChar(20)
+  paymentStatus        String   @default("PENDING") @map("payment_status") @db.VarChar(20)
+  idempotencyKey       String?  @map("idempotency_key") @db.VarChar(120)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  restaurant Restaurant  @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+  customer   User?       @relation(fields: [customerId], references: [userId], onDelete: SetNull)
+  items      OrderItem[]
+  payments   Payment[]
+  reviews    Review[]
+
+  @@unique([restaurantId, idempotencyKey])
+  @@index([restaurantId, createdAt(sort: Desc)], map: "idx_orders_restaurant_created")
+  @@index([restaurantId, tableOrRoomId], map: "idx_orders_table")
+  @@index([customerId, createdAt(sort: Desc)], map: "idx_orders_customer")
+  @@map("orders")
+}
+
+model OrderItem {
+  id              Int      @id @default(autoincrement())
+  orderId         String   @map("order_id") @db.VarChar(32)
+  dishDbId        Int?     @map("dish_db_id")
+  // Immutable snapshot of dish code, name, and unit price at order time
+  dishId          String?  @map("dish_id") @db.VarChar(32)
+  dishName        String   @map("dish_name") @db.VarChar(150)
+  unitPrice       Decimal  @map("unit_price") @db.Decimal(10, 2)
+  quantity        Int
+  lineTotal       Decimal  @map("line_total") @db.Decimal(10, 2)
+  prepTimeMinutes Int      @default(15) @map("prep_time_minutes")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  order Order @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  dish  Dish? @relation(fields: [dishDbId], references: [id], onDelete: SetNull)
+
+  @@index([orderId], map: "idx_order_items_order")
+  @@map("order_items")
+}
+
+model Payment {
+  id                Int      @id @default(autoincrement())
+  paymentId         String   @unique @map("payment_id") @db.VarChar(32)
+  orderId           String   @map("order_id") @db.VarChar(32)
+  restaurantId      String   @map("restaurant_id") @db.VarChar(32)
+  method            String   @db.VarChar(20)
+  amount            Decimal  @db.Decimal(10, 2)
+  currency          String   @default("INR") @db.VarChar(10)
+  status            String   @default("PENDING") @db.VarChar(20)
+  razorpayOrderId   String?  @map("razorpay_order_id") @db.VarChar(120)
+  razorpayPaymentId String?  @map("razorpay_payment_id") @db.VarChar(120)
+  razorpaySignature String?  @map("razorpay_signature") @db.VarChar(255)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  order      Order      @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+
+  @@index([restaurantId, createdAt(sort: Desc)], map: "idx_payments_restaurant")
+  @@index([orderId], map: "idx_payments_order")
+  @@map("payments")
+}
+
+model QRCode {
+  id          Int      @id @default(autoincrement())
+  qrId        String   @unique @map("qr_id") @db.VarChar(32)
+  restaurantId String  @map("restaurant_id") @db.VarChar(32)
+  targetType  String   @map("target_type") @db.VarChar(10)
+  targetId    String   @map("target_id") @db.VarChar(32)
+  targetLabel String   @map("target_label") @db.VarChar(80)
+  targetUrl   String   @map("target_url")
+  qrDataUrl   String   @map("qr_data_url")
+  scanCount   Int      @default(0) @map("scan_count")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+
+  @@unique([restaurantId, targetId])
+  @@index([targetId], map: "idx_qr_codes_target")
+  @@map("qr_codes")
+}
+
+model Review {
+  id           Int      @id @default(autoincrement())
+  reviewId     String   @unique @map("review_id") @db.VarChar(32)
+  restaurantId String   @map("restaurant_id") @db.VarChar(32)
+  orderId      String?  @map("order_id") @db.VarChar(32)
+  dishDbId     Int?     @map("dish_db_id")
+  customerId   String?  @map("customer_id") @db.VarChar(32)
+  customerName String   @default("Guest") @map("customer_name") @db.VarChar(120)
+  rating       Int
+  comment      String   @default("")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+  order      Order?     @relation(fields: [orderId], references: [orderId], onDelete: SetNull)
+  dish       Dish?      @relation(fields: [dishDbId], references: [id], onDelete: Cascade)
+  customer   User?      @relation(fields: [customerId], references: [userId], onDelete: SetNull)
+
+  @@index([restaurantId, createdAt(sort: Desc)], map: "idx_reviews_restaurant")
+  @@index([dishDbId], map: "idx_reviews_dish")
+  @@map("reviews")
+}
+
+model AssistanceRequest {
+  id            Int      @id @default(autoincrement())
+  requestId     String   @unique @map("request_id") @db.VarChar(32)
+  restaurantId  String   @map("restaurant_id") @db.VarChar(32)
+  tableOrRoomId String   @map("table_or_room_id") @db.VarChar(32)
+  requestType   String   @default("WAITER_ASSISTANCE") @map("request_type") @db.VarChar(40)
+  message       String   @default("")
+  status        String   @default("OPEN") @db.VarChar(20)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [restaurantId], onDelete: Cascade)
+
+  @@index([restaurantId, createdAt(sort: Desc)], map: "idx_assistance_restaurant")
+  @@map("assistance_requests")
+}
+
+model AppConfig {
+  key       String   @id @db.VarChar(64)
+  value     String   @default("")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("app_config")
+}
+
+model PlatformSettings {
+  id                        Int      @id @default(1)
+  siteBrandName             String   @default("SmartServe AI") @map("site_brand_name") @db.VarChar(120)
+  supportBanner             String   @default("") @map("support_banner")
+  maintenanceMode           Boolean  @default(false) @map("maintenance_mode")
+  maintenanceMessage        String   @default("Scheduled platform maintenance in progress.") @map("maintenance_message")
+  allowCustomerRegistration Boolean  @default(true) @map("allow_customer_registration")
+  allowPublicDirectory      Boolean  @default(true) @map("allow_public_directory")
+  razorpayGlobalEnabled     Boolean  @default(true) @map("razorpay_global_enabled")
+  cashGlobalEnabled         Boolean  @default(true) @map("cash_global_enabled")
+  defaultTaxRate            Decimal  @default(5.00) @map("default_tax_rate") @db.Decimal(5, 2)
+  defaultServiceChargeRate  Decimal  @default(0.00) @map("default_service_charge_rate") @db.Decimal(5, 2)
+  updatedAt                 DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("platform_settings")
+}
